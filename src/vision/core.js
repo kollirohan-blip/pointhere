@@ -7,6 +7,8 @@ const MIN_LK_INLIERS = 10;
 const ORB_RATIO = 0.75;
 const TRACKER_ORB_FEATURES = 600;
 const RECOG_ORB_FEATURES = 1000;
+const NEAR_FEATURES = 30; // reference features nearest the anchor
+const MIN_NEAR_SUPPORT = 0.28; // share of them that must match: same remote measured >= 0.37, a different one <= 0.20
 
 /**
  * Gaussian blur (sigma 1.2) followed by CLAHE (clip 2.0, 8x8 tiles).
@@ -202,12 +204,13 @@ function detectOrb(cv, orb, gray, useGlareMask = true) {
 }
 
 function ratioMatchOrb(cv, bf, srcPts, srcDesc, dstPts, dstDesc, ratioThresh = ORB_RATIO) {
-  if (srcDesc.rows < 2 || dstDesc.rows < 2) return { src: [], dst: [] };
+  if (srcDesc.rows < 2 || dstDesc.rows < 2) return { src: [], dst: [], qi: [] };
   const matches = new cv.DMatchVectorVector();
   try {
     bf.knnMatch(srcDesc, dstDesc, matches, 2);
     const src = [];
     const dst = [];
+    const qi = [];
     for (let i = 0; i < matches.size(); i++) {
       const pair = matches.get(i);
       if (pair.size() < 2) {
@@ -219,20 +222,21 @@ function ratioMatchOrb(cv, bf, srcPts, srcDesc, dstPts, dstDesc, ratioThresh = O
       if (m0.distance < ratioThresh * m1.distance) {
         src.push(srcPts[m0.queryIdx]);
         dst.push(dstPts[m0.trainIdx]);
+        qi.push(m0.queryIdx);
       }
       pair.delete();
     }
-    return { src, dst };
+    return { src, dst, qi };
   } finally {
     matches.delete();
   }
 }
 
-function fitHomography(cv, srcPts, dstPts, ransacThresh = 4.0) {
+function fitHomography(cv, srcPts, dstPts, ransacThresh = 4.0, method = cv.RANSAC) {
   const srcMat = ptsToMat(cv, srcPts);
   const dstMat = ptsToMat(cv, dstPts);
   const mask = new cv.Mat();
-  const Hmat = cv.findHomography(srcMat, dstMat, cv.RANSAC, ransacThresh, mask);
+  const Hmat = cv.findHomography(srcMat, dstMat, method, ransacThresh, mask);
   try {
     if (Hmat.empty()) return null;
     const H = Array.from(Hmat.data64F);
@@ -248,6 +252,42 @@ function fitHomography(cv, srcPts, dstPts, ransacThresh = 4.0) {
     mask.delete();
     Hmat.delete();
   }
+}
+
+/**
+ * Fits the motion of whatever the anchor sits on, not whatever fills most of the frame.
+ * RANSAC runs on the pairs nearest the anchor first; then every pair that agrees with that
+ * motion joins, and the homography is refit on all of them.
+ */
+function fitLocal(cv, refPts, curPts, anchor, thresh = 4.0) {
+  const n = refPts.length;
+  if (n < 8) return null;
+  const order = refPts.map((p, i) => [(p.x - anchor.x) ** 2 + (p.y - anchor.y) ** 2, i]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  const k = Math.min(n, Math.max(20, Math.round(n * 0.4)));
+  const near = order.slice(0, k);
+  const first = fitHomography(cv, near.map((i) => refPts[i]), near.map((i) => curPts[i]), thresh);
+  if (!first) return null;
+  const agree = (H) => {
+    const mask = new Uint8Array(n);
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      const q = applyH(H, refPts[i]);
+      if (Math.hypot(q.x - curPts[i].x, q.y - curPts[i].y) <= thresh) { mask[i] = 1; count++; }
+    }
+    return { mask, count };
+  };
+  let H = first.H;
+  let { mask, count } = agree(H);
+  if (count >= 8) {
+    const idx = [];
+    for (let i = 0; i < n; i++) if (mask[i]) idx.push(i);
+    const refit = fitHomography(cv, idx.map((i) => refPts[i]), idx.map((i) => curPts[i]), thresh, 0);
+    if (refit && refit.H.every(Number.isFinite)) {
+      const again = agree(refit.H);
+      if (again.count >= count) { H = refit.H; mask = again.mask; count = again.count; }
+    }
+  }
+  return { H, inliers: count, mask };
 }
 
 function detectBoxFeatures(cv, gftt, gray, center, side) {
@@ -370,7 +410,7 @@ export class StepTracker {
       }
       if (survRef.length < MIN_LK_SURVIVORS) return null;
 
-      const fit = fitHomography(cv, survRef, survCur, 4.0);
+      const fit = fitLocal(cv, survRef, survCur, this._anchor, 4.0);
       if (!fit || fit.inliers < MIN_LK_INLIERS) return null;
       if (!isSaneH(fit.H, this._ref.cols, this._ref.rows, 0.1, 10)) return null;
 
@@ -408,7 +448,7 @@ export class StepTracker {
       );
       if (src.length < 15) return null;
 
-      const fit = fitHomography(cv, src, dst, 4.0);
+      const fit = fitLocal(cv, src, dst, this._anchor, 4.0);
       if (!fit || fit.inliers < 15) return null;
       const ratio = fit.inliers / src.length;
       if (ratio < 0.35) return null;
@@ -519,6 +559,9 @@ export class Recognizer {
     const { pts, desc } = detectOrb(cv, this._orb, refGray, true);
     this._refPts = pts;
     this._refDesc = desc;
+    // The reference features closest to the anchor: they are on the object itself.
+    this._near = new Set(pts.map((p, i) => [(p.x - anchor.x) ** 2 + (p.y - anchor.y) ** 2, i])
+      .sort((a, b) => a[0] - b[0]).slice(0, NEAR_FEATURES).map((e) => e[1]));
   }
 
   match(frame) {
@@ -528,7 +571,7 @@ export class Recognizer {
     const cv = this._cv;
     const curOrb = detectOrb(cv, this._orb, frame, true);
     try {
-      const { src, dst } = ratioMatchOrb(
+      const { src, dst, qi } = ratioMatchOrb(
         cv,
         this._bf,
         this._refPts,
@@ -538,16 +581,19 @@ export class Recognizer {
         ORB_RATIO,
       );
       if (src.length < 20) {
-        return { ok: false, inliers: 0, ratio: 0 };
+        return { ok: false, inliers: 0, ratio: 0, support: 0 };
       }
 
-      const fit = fitHomography(cv, src, dst, 4.0);
+      const fit = fitLocal(cv, src, dst, this._anchor, 4.0);
       if (!fit) {
-        return { ok: false, inliers: 0, ratio: 0 };
+        return { ok: false, inliers: 0, ratio: 0, support: 0 };
       }
       const ratio = fit.inliers / src.length;
-      if (fit.inliers < 20 || ratio < 0.35 || !isSaneH(fit.H, this._refW, this._refH, 0.2, 5)) {
-        return { ok: false, inliers: fit.inliers, ratio };
+      let nearHits = 0;
+      for (let i = 0; i < qi.length; i++) if (fit.mask[i] && this._near.has(qi[i])) nearHits++;
+      const support = nearHits / Math.max(1, this._near.size);
+      if (fit.inliers < 20 || ratio < 0.35 || support < MIN_NEAR_SUPPORT || !isSaneH(fit.H, this._refW, this._refH, 0.2, 5)) {
+        return { ok: false, inliers: fit.inliers, ratio, support };
       }
 
       return {
@@ -556,6 +602,7 @@ export class Recognizer {
         H: fit.H,
         inliers: fit.inliers,
         ratio,
+        support,
       };
     } finally {
       curOrb.desc.delete();

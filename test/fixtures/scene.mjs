@@ -148,6 +148,7 @@ export function makeFrame(cv, remote, H, opts = {}) {
   for (let i = 0; i < small.data.length; i++) small.data[i] = (opts.bg ?? 125) + Math.round((r() - 0.5) * 40);
   const frame = new cv.Mat();
   cv.resize(small, frame, dsize, 0, 0, cv.INTER_CUBIC);
+  if (opts.busy) drawClutter(cv, frame, opts.busy);
   const Hm = cv.matFromArray(3, 3, cv.CV_64F, H);
   const warped = new cv.Mat(), mask = new cv.Mat();
   const ones = new cv.Mat(remote.img.rows, remote.img.cols, cv.CV_8UC1, new cv.Scalar(255));
@@ -169,6 +170,16 @@ export function makeFrame(cv, remote, H, opts = {}) {
   if (Number.isInteger(opts.stamp)) stampIndex(frame, opts.stamp);
   [small, Hm, warped, mask, ones].forEach((m) => m.delete());
   return frame;
+}
+
+/** A static, cluttered background (a patterned couch or a shelf) that does not move with the remote. */
+function drawClutter(cv, frame, count) {
+  const r = rng(77);
+  const k = frame.cols / FRAME.w;
+  for (let i = 0; i < count; i++) {
+    const x = r() * frame.cols, y = r() * frame.rows, w = (6 + r() * 40) * k, h = (6 + r() * 30) * k;
+    cv.rectangle(frame, new cv.Point(x, y), new cv.Point(x + w, y + h), new cv.Scalar(Math.round(r() * 255)), r() < 0.5 ? -1 : 2);
+  }
 }
 
 /** 10-bit frame index as 12px black/white squares at the bottom-left, read back by the e2e test. */

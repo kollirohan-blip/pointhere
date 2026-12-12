@@ -43,15 +43,15 @@ test('refuses textureless patch', () => {
   [f, patch].forEach((m) => m.delete());
 });
 
-function runTrack(kind, n = 120) {
+function runTrack(kind, n = 120, opts = {}) {
   const path = motionPath(kind, n);
   const tr = new StepTracker(cv);
-  const f0 = makeFrame(cv, remote, path[0], {});
+  const f0 = makeFrame(cv, remote, path[0], opts);
   assert.ok(tr.start(f0, truth(path[0], b0), 0), 'start succeeds');
   f0.delete();
   const rows = [];
   for (let f = 1; f < n; f++) {
-    const fr = makeFrame(cv, remote, path[f], {});
+    const fr = makeFrame(cv, remote, path[f], opts);
     const r = tr.update(fr, ms(f));
     fr.delete();
     rows.push({ f, ...r, err: r.state === 'locked' ? dist(r, truth(path[f], b0)) : null });
@@ -71,6 +71,19 @@ for (const kind of ['shake', 'tilt', 'approach']) {
   });
 }
 
+// The remote moves against a cluttered background that stays put (hand motion, parallax).
+// The arrow must follow the remote, not the background, and never sit confidently in the wrong place.
+for (const kind of ['tilt', 'approach']) {
+  test(`tracks ${kind} over a busy background`, () => {
+    const rows = runTrack(kind, 120, { busy: 160 });
+    const good = rows.filter((r) => r.state === 'locked' && r.err <= D).length;
+    const wild = rows.filter((r) => r.state === 'locked' && r.err > 2 * D).length;
+    console.log(`  ${kind} busy: ${good}/${rows.length} locked within ${D.toFixed(1)} px, ${wild} wild`);
+    assert.ok(good / rows.length >= 0.9, `${good}/${rows.length} good`);
+    assert.ok(wild / rows.length <= 0.01, `${wild} wild`);
+  });
+}
+
 test('hides when gone', () => {
   const rows = runTrack('sweep', 110);
   const at = (f) => rows[f - 1];
@@ -80,14 +93,14 @@ test('hides when gone', () => {
   assert.ok(back.length > 0, 'locks again within 1 s of coming back');
 });
 
-function laterViews(rem) {
+function laterViews(rem, extra = {}) {
   const tilt = motionPath('tilt', 90), app = motionPath('approach', 120), shake = motionPath('shake', 60);
   return [
     [tilt[15], {}], [tilt[35], {}], [tilt[60], {}], [tilt[80], {}],
     [app[0], {}], [app[119], {}],
     [poseH({}), { glare: true }], [poseH({}), { blur: 1.5 }],
     [tilt[25], { glare: true }], [shake[40], { noise: 6 }],
-  ].map(([H, o]) => ({ H, frame: makeFrame(cv, rem, H, { ...o, bgSeed: 9 }) }));
+  ].map(([H, o]) => ({ H, frame: makeFrame(cv, rem, H, { ...o, bgSeed: 9, ...extra }) }));
 }
 
 test('recognizes later', () => {
@@ -109,6 +122,30 @@ test('rejects different remote', () => {
   const rec = new Recognizer(cv, ref, truth(poseH({}), b0));
   let falseHits = 0;
   for (const { frame } of laterViews(other)) { if (rec.match(frame).ok) falseHits++; frame.delete(); }
+  rec.dispose(); ref.delete();
+  assert.equal(falseHits, 0);
+});
+
+// Replay at home: same couch behind the remote as when the guide was saved.
+test('recognizes later over the same busy background', () => {
+  const ref = makeFrame(cv, remote, poseH({}), { busy: 160 });
+  const rec = new Recognizer(cv, ref, truth(poseH({}), b0));
+  let ok = 0;
+  for (const { H, frame } of laterViews(remote, { busy: 160 })) {
+    const m = rec.match(frame);
+    if (m.ok && dist(m.point, truth(H, b0)) <= D) ok++;
+    frame.delete();
+  }
+  rec.dispose(); ref.delete();
+  console.log(`  recognized over busy background ${ok}/10`);
+  assert.ok(ok >= 9, `${ok}/10`);
+});
+
+test('rejects different remote over the same background', () => {
+  const ref = makeFrame(cv, remote, poseH({}), { busy: 160 });
+  const rec = new Recognizer(cv, ref, truth(poseH({}), b0));
+  let falseHits = 0;
+  for (const { frame } of laterViews(other, { busy: 160 })) { if (rec.match(frame).ok) falseHits++; frame.delete(); }
   rec.dispose(); ref.delete();
   assert.equal(falseHits, 0);
 });
