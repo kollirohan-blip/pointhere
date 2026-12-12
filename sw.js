@@ -21,6 +21,7 @@ const FILES = [
   'src/ui/steps.js',
   'src/ui/text.js',
   'src/vision/core.js',
+  'src/vision/engine.js',
   'src/vision/patch.js',
   'src/vision/pump.js',
   'src/vision/worker.js',
