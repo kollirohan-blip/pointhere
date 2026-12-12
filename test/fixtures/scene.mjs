@@ -107,6 +107,9 @@ export function poseH({ cx = FRAME.w / 2, cy = FRAME.h / 2, s = 0.62, rot = 0, y
   return homographyFrom4(corners, dst);
 }
 
+/** Sweep timeline (frame indices): starts leaving, fully gone, starts returning, fully back. */
+export const SWEEP = { out: 30, gone: 38, back: 58, home: 66 };
+
 /** Per-frame homographies for a kind of hand-held motion. */
 export function motionPath(kind, n, seed = 5) {
   const r = rng(seed);
@@ -119,8 +122,8 @@ export function motionPath(kind, n, seed = 5) {
     if (kind === 'tilt') pose = { ...base, yaw: 25 * Math.sin((2 * Math.PI * f) / 90), pitch: 8 * Math.sin((2 * Math.PI * f) / 70) };
     else if (kind === 'approach') pose = { ...base, s: 0.62 * (0.8 + (0.7 * f) / Math.max(1, n - 1)) };
     else if (kind === 'sweep') {
-      // centered, slides out to the right, gone for 15 frames, slides back
-      const out1 = 30, gone = out1 + 8, back = gone + 15, home = back + 8;
+      // centered, slides out to the right, gone for 20 frames, slides back
+      const out1 = SWEEP.out, gone = SWEEP.gone, back = SWEEP.back, home = SWEEP.home;
       const away = FRAME.w + 200;
       let cx = FRAME.w / 2;
       if (f >= out1 && f < gone) cx += ((f - out1 + 1) / 8) * (away - FRAME.w / 2);
@@ -133,8 +136,6 @@ export function motionPath(kind, n, seed = 5) {
   return out;
 }
 
-/** Frame indices of a sweep path where the remote is fully out of view. */
-export const SWEEP_GONE = { from: 38, to: 53 };
 
 export const truth = (H, button) => applyH(H, { x: button.x, y: button.y });
 
