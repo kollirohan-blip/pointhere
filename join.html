@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12161c">
+  <title>PointHere</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="src/ui/relative.js"></script>
+</head>
+<body class="phone">
+  <section id="intro" class="screen">
+    <h1 id="intro-title">Someone wants to see what you see.</h1>
+    <p>Tap Start, then allow the camera and microphone.</p>
+    <button class="btn big" id="start">Start</button>
+    <a class="btn big quiet" id="my-guides" href="index.html" hidden>Open my saved guides</a>
+  </section>
+
+  <section id="bad-link" class="screen" hidden>
+    <h1>This link isn't complete.</h1>
+    <p>Ask for a new link, then tap it again.</p>
+    <a class="btn big quiet" href="index.html">Open my saved guides</a>
+  </section>
+
+  <section id="denied" class="screen" hidden>
+    <h1>PointHere can't use the camera.</h1>
+    <p id="denied-msg">PointHere can't use the camera. Open Settings → Safari → Camera, choose Allow, then come back and tap Try again.</p>
+    <button class="btn big" id="retry">Try again</button>
+  </section>
+
+  <section id="live" class="live" hidden>
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="bar top">
+      <span class="grow" id="who">Connecting…</span>
+      <button class="btn end" id="end">End</button>
+    </div>
+    <div class="notice" id="notice" hidden></div>
+    <div class="notice" id="phone-toast" style="top:96px;font-size:20px" hidden></div>
+    <button class="btn big" id="hear" style="position:absolute;left:16px;right:16px;width:auto;top:40%" hidden>Tap to hear them</button>
+    <div class="bar bottom" id="stepbar" hidden><span id="stepline"></span></div>
+  </section>
+
+  <section id="saved" class="screen" hidden>
+    <h1 id="saved-title">Saved.</h1>
+    <p>Next time, open PointHere and point your phone at the same thing. The arrows will come back.</p>
+    <a class="btn big" href="index.html">Done</a>
+  </section>
+
+  <section id="ended" class="screen" hidden>
+    <h1 id="ended-title">The call has ended.</h1>
+    <a class="btn big quiet" href="index.html">Open my saved guides</a>
+  </section>
+  <audio id="voice" autoplay playsinline></audio>
+</body>
+</html>

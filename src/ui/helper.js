@@ -208,6 +208,9 @@ $('end').addEventListener('click', () => {
 
 $('again').addEventListener('click', () => location.reload());
 
+// Closing the tab mid-call: tell the phone, so it saves the steps right away.
+addEventListener('pagehide', () => { if (state.session) state.session.send(P.end()); });
+
 function endCall(msg) {
   if (!state.session) return;
   log('call-ended', { steps: state.steps.count, seconds: Math.round((performance.now() - state.connectedAt) / 1000) });

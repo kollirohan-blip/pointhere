@@ -1,0 +1,61 @@
+// Records the helper's voice for each step: from when its arrow is placed until the next one, max 10 s.
+export const MAX_CLIP_MS = 10000;
+
+export function clipType() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  for (const t of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm']) if (MediaRecorder.isTypeSupported?.(t)) return t;
+  return '';
+}
+
+export class ClipRecorder {
+  constructor(remoteStream) {
+    const tracks = remoteStream ? remoteStream.getAudioTracks() : [];
+    this.stream = tracks.length ? new MediaStream(tracks) : null;
+    this.type = clipType();
+    this.clips = new Map();
+    this.cur = null; // {step, rec, chunks, timer, done: Promise}
+  }
+
+  get available() { return !!(this.stream && this.type !== null); }
+
+  start(step) {
+    this.stop();
+    if (!this.available) return;
+    let rec;
+    try { rec = this.type ? new MediaRecorder(this.stream, { mimeType: this.type }) : new MediaRecorder(this.stream); }
+    catch { return; }
+    const chunks = [];
+    const cur = { step, rec, chunks, timer: 0, done: null, discard: false };
+    cur.done = new Promise((resolve) => {
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        const blob = chunks.length ? new Blob(chunks, { type: rec.mimeType || this.type || 'audio/mp4' }) : null;
+        if (blob && !cur.discard) this.clips.set(step, blob);
+        resolve(blob);
+      };
+    });
+    rec.start(500);
+    cur.timer = setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, MAX_CLIP_MS);
+    this.cur = cur;
+  }
+
+  /** Stops the running clip. Resolves to its Blob, or null. */
+  stop() {
+    const cur = this.cur;
+    if (!cur) return Promise.resolve(null);
+    this.cur = null;
+    clearTimeout(cur.timer);
+    if (cur.rec.state !== 'inactive') cur.rec.stop();
+    return cur.done;
+  }
+
+  clip(step) { return this.clips.get(step) || null; }
+  /** Forgets a step's clip (its arrow was undone or never locked on). */
+  drop(step) {
+    this.clips.delete(step);
+    if (this.cur && this.cur.step === step) {
+      const c = this.cur; this.cur = null; c.discard = true; clearTimeout(c.timer);
+      try { if (c.rec.state !== 'inactive') c.rec.stop(); } catch { /* stopped */ }
+    }
+  }
+}

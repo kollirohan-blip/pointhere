@@ -16,6 +16,16 @@ function peerConfig(iceServers, peerOpts) {
   return { debug: 1, ...(peerOpts || {}), config: { iceServers: [...STUN, ...(iceServers || [])] } };
 }
 
+/** Reports the media connection's health: 'connected', 'disconnected' (may recover), 'failed', 'closed'. */
+function watchLink(call, ev) {
+  const pc = call.peerConnection;
+  if (!pc || pc.__phWatched) return;
+  pc.__phWatched = true;
+  const report = () => ev.emit('link', pc.connectionState || pc.iceConnectionState);
+  if ('connectionState' in pc) pc.addEventListener('connectionstatechange', report);
+  else pc.addEventListener('iceconnectionstatechange', report);
+}
+
 function wireData(conn, ev, state) {
   conn.on('open', () => { state.conn = conn; ev.emit('connected'); });
   conn.on('data', (m) => { if (isValid(m)) ev.emit('message', m); });
@@ -35,7 +45,7 @@ export function hostSession({ id, iceServers, peerOpts, Peer = globalThis.Peer }
   });
   const answerCall = (call) => {
     call.answer(state.mic || undefined);
-    call.on('stream', (remote) => ev.emit('call', remote));
+    call.on('stream', (remote) => { watchLink(call, ev); ev.emit('call', remote); });
     call.on('close', () => { if (state.call === call) { state.call = null; ev.emit('closed', 'call'); } });
   };
   peer.on('call', (call) => {
@@ -64,7 +74,7 @@ export function joinSession({ id, iceServers, peerOpts, stream, Peer = globalThi
     wireData(peer.connect(id, { reliable: true, serialization: 'json' }), ev, state);
     const call = peer.call(id, stream);
     state.call = call;
-    call.on('stream', (remote) => ev.emit('call', remote));
+    call.on('stream', (remote) => { watchLink(call, ev); ev.emit('call', remote); });
     call.on('close', () => { if (state.call === call) { state.call = null; ev.emit('closed', 'call'); } });
   });
   peer.on('error', (e) => ev.emit('error', { type: e.type || 'peer', message: String(e.message || e) }));
