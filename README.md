@@ -71,7 +71,7 @@ Results on Dec 11, 2026 (Windows laptop, Node and headless Chrome):
 | Phone turned to portrait mid-call | arrow back on the button within about 1 s |
 | Whole call in headless Chrome with a fake camera, laptop page and phone page talking for real | 89–114 frames per run, all within one button; replay and offline replay 76–88 frames, all within one button |
 
-Before the fixes, a [blind review by Gemini](#credits) found 8 real bugs (phone rotation crashing the tracker, a guide saved twice, a phone reload ending the call, and others). Each fix has a test that failed first or a browser-test check.
+A [blind review by Gemini](#credits) found 8 real bugs (phone rotation crashing the tracker, a guide saved twice, a phone reload ending the call, and others), and its second look at the fixes found 4 more. A third look found none. Each fix has a test that failed first or a browser-test check, except one race that can't be forced in a test and was checked by reading.
 
 Not measured yet: real iPhone speed, real remotes and real rooms. User testing with real people starts Dec 12.
 
@@ -81,4 +81,4 @@ Not measured yet: real iPhone speed, real remotes and real rooms. User testing w
 - [PeerJS](https://peerjs.com/), MIT: the peer-to-peer call and its free matchmaking server; `peer` (PeerJS server) for local tests.
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT: the invite QR code.
 - Google's public STUN server, for finding a direct path between the devices.
-- **Built by Rohan Kolli with AI tools:** Claude Code (Anthropic) wrote most of the app, the tests and the synthetic test scenes. Gemini (Google, through the Antigravity CLI) wrote the first version of the vision core (`src/vision/core.js`) from Claude's tests, and did a blind code review. Claude's review then found that a busy background could pull the arrow off the button, and rewrote the fitting to follow the tapped object.
+- **Built by Rohan Kolli with AI tools:** Claude Code (Anthropic) wrote most of the app, the tests and the synthetic test scenes. Gemini (Google, through the Antigravity CLI) wrote the first version of the vision core (`src/vision/core.js`) from Claude's tests, and did three rounds of blind code review. Claude's review then found that a busy background could pull the arrow off the button, and rewrote the fitting to follow the tapped object.
