@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PointHere: help someone</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script type="module" src="src/ui/helper.js"></script>
+</head>
+<body>
+<div class="helper">
+  <header class="topbar">
+    <span class="brand" id="brand" title="PointHere">PointHere</span>
+    <span class="status" id="status">Help someone with a device, by pointing at it.</span>
+    <button class="btn quiet" id="end" hidden>End call</button>
+  </header>
+
+  <main id="setup" class="setup">
+    <div class="card" style="display:grid;gap:18px">
+      <h1>Help someone see where to press</h1>
+      <p class="muted">You'll get a link to text them. When they open it and point their phone at the device, tap a button on their video and an arrow sticks to that button on their screen.</p>
+      <div>
+        <label for="name">Your name (they'll see it)</label>
+        <input class="field" id="name" maxlength="30" autocomplete="given-name" placeholder="e.g. Rohan">
+      </div>
+      <details>
+        <summary>Calls on cell data (optional)</summary>
+        <p class="muted" style="margin-top:8px;font-size:15px">Paste a relay credentials link or server list. It stays in this browser only and is never sent anywhere except in the invite link.</p>
+        <input class="field" id="relay" placeholder="https://… or [{&quot;urls&quot;: &quot;turn:…&quot;}]" autocomplete="off" spellcheck="false">
+      </details>
+      <button class="btn big" id="start">Start</button>
+      <p class="muted" id="setup-msg" role="status"></p>
+    </div>
+  </main>
+
+  <main id="invite" class="setup" hidden>
+    <div class="card" style="display:grid;gap:18px">
+      <h2>Text this link to the person you're helping</h2>
+      <div class="invite">
+        <div style="display:grid;gap:12px">
+          <div class="link" id="link"></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn" id="copy">Copy link</button>
+            <a class="btn quiet" id="open-link" target="_blank" rel="noopener">Open on this computer</a>
+          </div>
+        </div>
+        <div class="qr" id="qr" aria-label="QR code of the link"></div>
+      </div>
+      <div class="waiting"><span class="spinner"></span><span id="wait-msg">Waiting for them to open it…</span></div>
+    </div>
+  </main>
+
+  <main id="call" class="call" hidden>
+    <div class="stage" id="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div class="hint" id="hint">Tap a button on their video to point at it</div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+    <aside class="side">
+      <h3>Steps</h3>
+      <ol class="steps" id="steps"></ol>
+      <p class="muted" id="no-steps" style="margin:0;font-size:15px">No steps yet. Tap their video to add step 1.</p>
+      <p class="saved-note" id="saved-note" hidden></p>
+      <div class="actions">
+        <button class="btn quiet" id="undo" disabled>Undo last step</button>
+        <button class="btn" id="save" disabled>Save guide on their phone</button>
+      </div>
+    </aside>
+  </main>
+
+  <main id="ended" class="setup" hidden>
+    <div class="card" style="display:grid;gap:14px">
+      <h2>Call ended</h2>
+      <p id="ended-msg"></p>
+      <button class="btn" id="again">Start another</button>
+    </div>
+  </main>
+</div>
+
+<dialog id="save-dialog">
+  <form method="dialog">
+    <label for="title">Name this guide</label>
+    <input class="field" id="title" maxlength="60" required placeholder="e.g. Switch the TV to Roku">
+    <div class="row">
+      <button class="btn quiet" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn" value="ok">Save</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
