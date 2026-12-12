@@ -50,7 +50,11 @@ test('letterbox bars map to null in contain mode', () => {
   assert.ok(screenToVideo({ x: 500, y: 500 }, 1280, 720, 1000, 1000, 'contain'));
 });
 
-test('arrow near the right edge comes from the left', () => {
-  const a = arrowPose({ x: 370, y: 400 }, 390, 844);
-  assert.ok(a.tail.x < 370, `tail.x ${a.tail.x}`);
+test('arrow comes from the side with the most room', () => {
+  // wide box, target near the right edge: the left has the most room
+  const a = arrowPose({ x: 970, y: 300 }, 1000, 600);
+  assert.ok(a.tail.x < 970 && a.tail.y === 300, `tail ${JSON.stringify(a.tail)}`);
+  // tall phone, target near the top: the arrow comes from below
+  const b = arrowPose({ x: 200, y: 40 }, 390, 844);
+  assert.ok(b.tail.y > 40 && b.tail.x === 200, `tail ${JSON.stringify(b.tail)}`);
 });
