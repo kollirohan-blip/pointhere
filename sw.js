@@ -18,6 +18,7 @@ const FILES = [
   'src/ui/home.js',
   'src/ui/relative.js',
   'src/ui/replay.js',
+  'src/ui/saver.js',
   'src/ui/steps.js',
   'src/ui/text.js',
   'src/vision/core.js',

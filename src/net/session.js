@@ -29,7 +29,7 @@ function watchLink(call, ev) {
 function wireData(conn, ev, state) {
   conn.on('open', () => { state.conn = conn; ev.emit('connected'); });
   conn.on('data', (m) => { if (isValid(m)) ev.emit('message', m); });
-  conn.on('close', () => { if (state.conn === conn) { state.conn = null; ev.emit('closed', 'data'); } });
+  conn.on('close', () => { if (state.conn === conn && !conn.__replaced) { state.conn = null; ev.emit('closed', 'data'); } });
   conn.on('error', (e) => ev.emit('error', { type: 'data', message: String(e && e.message || e) }));
 }
 
@@ -40,16 +40,18 @@ export function hostSession({ id, iceServers, peerOpts, Peer = globalThis.Peer }
   const peer = new Peer(id, peerConfig(iceServers, peerOpts));
   peer.on('open', (pid) => ev.emit('open', pid));
   peer.on('connection', (conn) => {
-    if (state.conn && state.conn !== conn) state.conn.close(); // a reload replaces the old link
+    // The phone reloaded and joined again: retire the old link without reporting it as a hang-up.
+    if (state.conn && state.conn !== conn) { state.conn.__replaced = true; state.conn.close(); }
     wireData(conn, ev, state);
   });
   const answerCall = (call) => {
     call.answer(state.mic || undefined);
+    watchLink(call, ev);
     call.on('stream', (remote) => { watchLink(call, ev); ev.emit('call', remote); });
-    call.on('close', () => { if (state.call === call) { state.call = null; ev.emit('closed', 'call'); } });
+    call.on('close', () => { if (state.call === call && !call.__replaced) { state.call = null; ev.emit('closed', 'call'); } });
   };
   peer.on('call', (call) => {
-    if (state.call && state.call !== call) state.call.close();
+    if (state.call && state.call !== call) { state.call.__replaced = true; state.call.close(); }
     state.call = call;
     answerCall(call);
   });
@@ -74,6 +76,7 @@ export function joinSession({ id, iceServers, peerOpts, stream, Peer = globalThi
     wireData(peer.connect(id, { reliable: true, serialization: 'json' }), ev, state);
     const call = peer.call(id, stream);
     state.call = call;
+    watchLink(call, ev); // now, not on 'stream': a helper with no mic sends no stream back
     call.on('stream', (remote) => { watchLink(call, ev); ev.emit('call', remote); });
     call.on('close', () => { if (state.call === call) { state.call = null; ev.emit('closed', 'call'); } });
   });

@@ -14,6 +14,7 @@ export class ClipRecorder {
     this.type = clipType();
     this.clips = new Map();
     this.cur = null; // {step, rec, chunks, timer, done: Promise}
+    this.stopping = new Set(); // recordings told to stop whose last data hasn't arrived yet
   }
 
   get available() { return !!(this.stream && this.type !== null); }
@@ -29,9 +30,10 @@ export class ClipRecorder {
     cur.done = new Promise((resolve) => {
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
+        this.stopping.delete(cur);
         const blob = chunks.length ? new Blob(chunks, { type: rec.mimeType || this.type || 'audio/mp4' }) : null;
         if (blob && !cur.discard) this.clips.set(step, blob);
-        resolve(blob);
+        resolve(cur.discard ? null : blob);
       };
     });
     rec.start(500);
@@ -45,6 +47,7 @@ export class ClipRecorder {
     if (!cur) return Promise.resolve(null);
     this.cur = null;
     clearTimeout(cur.timer);
+    this.stopping.add(cur);
     if (cur.rec.state !== 'inactive') cur.rec.stop();
     return cur.done;
   }
@@ -53,6 +56,7 @@ export class ClipRecorder {
   /** Forgets a step's clip (its arrow was undone or never locked on). */
   drop(step) {
     this.clips.delete(step);
+    for (const c of this.stopping) if (c.step === step) c.discard = true;
     if (this.cur && this.cur.step === step) {
       const c = this.cur; this.cur = null; c.discard = true; clearTimeout(c.timer);
       try { if (c.rec.state !== 'inactive') c.rec.stop(); } catch { /* stopped */ }

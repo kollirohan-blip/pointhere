@@ -46,3 +46,14 @@ test('undo removes the last step and shows the one before it', () => {
   assert.deepEqual(s.undo(), { removed: 1, activate: null });
   assert.equal(s.undo(), null);
 });
+
+test('undo waits while a step is still placing', () => {
+  const s = new Steps();
+  assert.equal(s.canUndo, false);
+  s.pinned(s.add(), true);
+  assert.equal(s.canUndo, true);
+  s.add();
+  assert.equal(s.canUndo, false, 'step 2 is placing');
+  s.pinned(2, false);
+  assert.equal(s.canUndo, true);
+});

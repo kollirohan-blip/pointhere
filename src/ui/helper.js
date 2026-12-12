@@ -14,6 +14,7 @@ import { log, downloadLog } from '../log.js';
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ['setup', 'invite', 'call', 'ended']) $(s).hidden = s !== id; };
 
+const REJOIN_MS = 60000; // long enough to read the intro again and tap Start
 const state = {
   session: null, name: '', mic: null, steps: new Steps(), track: null, connectedAt: 0,
   recordingUntil: 0, savedTitle: '', timer: 0, toastTimer: 0, device: '',
@@ -63,10 +64,25 @@ async function start() {
     show('invite');
     log('session-started', { id, relay: turn.length > 0, mic: !!state.mic });
   });
-  s.on('connected', () => { $('wait-msg').textContent = 'They opened it. Waiting for their camera…'; });
+  s.on('connected', () => {
+    $('wait-msg').textContent = 'They opened it. Waiting for their camera…';
+    if (state.dropTimer) {
+      // Their phone reloaded the page and joined again: it starts with no steps.
+      clearTimeout(state.dropTimer); state.dropTimer = 0;
+      state.steps = new Steps(); state.track = null; renderSteps(); updateStatus();
+      toast(state.savedTitle ? 'They are back. Place the next steps again.' : 'They are back. Their phone restarted, so place the steps again.', 6000);
+      log('rejoined');
+    }
+  });
   s.on('call', (remote) => onCall(remote));
   s.on('message', onMessage);
-  s.on('closed', (why) => { log('connection-closed', { why }); if (state.connectedAt) endCall('They left the call.'); });
+  s.on('closed', (why) => {
+    log('connection-closed', { why });
+    if (!state.connectedAt || state.dropTimer) return;
+    // Give their phone a moment to come back (a reloaded page, a tab Safari closed in the background).
+    $('status').textContent = 'Connection lost. Waiting for them to come back…';
+    state.dropTimer = setTimeout(() => { state.dropTimer = 0; endCall('They left the call.'); }, REJOIN_MS);
+  });
   s.on('error', (e) => {
     log('error', e);
     if (!state.connectedAt) {
@@ -109,6 +125,7 @@ function onCall(remote) {
 }
 
 function updateStatus() {
+  if (state.dropTimer) return;
   const s = Math.floor((performance.now() - state.connectedAt) / 1000);
   const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   $('status').textContent = `Helping${state.device ? ` (${state.device})` : ''} · ${t} · ${state.mic ? 'mic on' : 'mic off'}`;
@@ -116,6 +133,7 @@ function updateStatus() {
 
 function onMessage(m) {
   if (m.type === 'hello') { state.device = m.device; updateStatus(); return; }
+  if (m.type === 'end') { endCall(state.steps.count ? 'They ended the call. Your steps were saved on their phone.' : 'They ended the call.'); return; }
   if (m.type === 'track') { state.track = m; return; }
   if (m.type === 'pinned') {
     state.steps.pinned(m.step, m.ok);
@@ -174,12 +192,13 @@ function renderSteps() {
     li.append(b); ol.append(li);
   }
   $('no-steps').hidden = state.steps.list.length > 0;
-  $('undo').disabled = state.steps.list.length === 0;
+  $('undo').disabled = !state.steps.canUndo;
   $('save').disabled = state.steps.count === 0;
 }
 setInterval(() => { if (state.connectedAt && performance.now() - state.recordingUntil < 1500) renderSteps(); }, 1000);
 
 $('undo').addEventListener('click', () => {
+  if (!state.steps.canUndo) return;
   const u = state.steps.undo();
   if (!u) return;
   state.session.send(P.undo(u.removed));
@@ -216,6 +235,7 @@ function endCall(msg) {
   if (!state.session) return;
   log('call-ended', { steps: state.steps.count, seconds: Math.round((performance.now() - state.connectedAt) / 1000) });
   clearInterval(state.timer);
+  clearTimeout(state.dropTimer); state.dropTimer = 0;
   try { state.session.close(); } catch { /* already closed */ }
   state.session = null;
   state.mic?.getTracks().forEach((t) => t.stop());

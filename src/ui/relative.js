@@ -10,6 +10,7 @@ import { drawArrow, fitCanvas } from './arrow.js';
 import { Steps } from './steps.js';
 import { ClipRecorder } from '../audio/clips.js';
 import { saveGuide, listGuides } from '../store/guides.js';
+import { GuideSaver } from './saver.js';
 import { autoTitle, deviceName } from './text.js';
 import { log, downloadLog } from '../log.js';
 
@@ -25,8 +26,8 @@ window.addEventListener('hashchange', () => location.reload());
 const link = parseJoinLink(location.hash);
 const state = {
   link, session: null, stream: null, worker: null, workerReady: false, pump: null,
-  steps: new Steps(), refs: new Map(), clips: null, lastTrack: null, lastFrameId: 0,
-  lastSentTrack: 0, lastSentState: '', waitingPins: [], saved: false, ended: false, wakeLock: null,
+  steps: new Steps(), saver: new GuideSaver({ saveGuide, helperName: link ? link.name : '' }), clips: null, lastTrack: null, lastFrameId: 0,
+  lastSentTrack: 0, lastSentState: '', waitingPins: [], ended: false, wakeLock: null,
   lockedOnce: new Set(), wasLost: false,
 };
 window.__ph = state; // read by the e2e test
@@ -133,7 +134,7 @@ function onHelper(m) {
     log('arrow-placed', { step: m.step });
   } else if (m.type === 'undo') {
     state.steps.undo();
-    state.refs.delete(m.step);
+    state.saver.dropRef(m.step);
     state.clips?.drop(m.step);
     state.worker.postMessage({ type: 'undo', step: m.step });
     state.lastTrack = null;
@@ -197,7 +198,8 @@ function keepReference(m) {
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   c.getContext('2d').putImageData(img, 0, 0);
-  c.toBlob((blob) => { if (blob) state.refs.set(m.step, { ref: blob, refW: img.width, refH: img.height, anchor: { x: m.x, y: m.y } }); }, 'image/jpeg', 0.85);
+  // The JPEG is made in the background; a save that comes first waits for it.
+  state.saver.setRef(m.step, new Promise((resolve) => c.toBlob((blob) => resolve(blob ? { ref: blob, refW: img.width, refH: img.height, anchor: { x: m.x, y: m.y } } : null), 'image/jpeg', 0.85)));
 }
 
 function renderStepLine() {
@@ -207,21 +209,20 @@ function renderStepLine() {
 }
 
 // ---- saving ----
+/** Saves (or updates) this call's guide. title: the helper's name for it; omitted when the call ends. */
 async function saveNow(title, reply) {
-  if (state.saved) return;
-  await state.clips?.stop();
-  const steps = state.steps.list.filter((s) => s.state === 'ready' && state.refs.has(s.n))
-    .map((s) => ({ ...state.refs.get(s.n), clip: state.clips?.clip(s.n) || null }));
-  if (!steps.length) return;
-  state.saved = true;
+  const ready = state.steps.list.filter((s) => s.state === 'ready').map((s) => s.n);
   try {
-    await saveGuide({ title, helperName: link.name, createdAt: Date.now(), steps });
-    log('guide-saved', { title, steps: steps.length });
-    if (reply) state.session?.send(P.saved(title, steps.length));
-    $('saved-title').textContent = `Saved: ${title}`;
-    if (!state.ended) { $('phone-toast').textContent = `Saved: ${title}`; $('phone-toast').hidden = false; setTimeout(() => { $('phone-toast').hidden = true; }, 4000); }
+    const r = await state.saver.save({
+      title, fallbackTitle: autoTitle(link.name), steps: ready,
+      stopClips: () => state.clips?.stop(), clipFor: (n) => state.clips?.clip(n),
+    });
+    if (!r) return;
+    log('guide-saved', { title: r.title, steps: r.count });
+    if (reply) state.session?.send(P.saved(r.title, r.count));
+    $('saved-title').textContent = `Saved: ${r.title}`;
+    if (!state.ended) { $('phone-toast').textContent = `Saved: ${r.title}`; $('phone-toast').hidden = false; setTimeout(() => { $('phone-toast').hidden = true; }, 4000); }
   } catch (e) {
-    state.saved = false;
     log('save-error', { message: String(e) });
   }
 }
@@ -230,9 +231,10 @@ async function finish(why) {
   if (state.ended) return;
   state.ended = true;
   log('call-ended', { why, steps: state.steps.count });
-  if (!state.saved && state.steps.count > 0) await saveNow(autoTitle(link.name), false);
+  // Always save at the end: it keeps steps added since the last Save and the last voice clip.
+  if (state.steps.count > 0) await saveNow(undefined, false);
   stopEverything();
-  if (state.saved) show('saved');
+  if (state.saver.saved) show('saved');
   else { $('ended-title').textContent = 'The call has ended.'; show('ended'); }
 }
 

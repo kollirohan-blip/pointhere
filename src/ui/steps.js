@@ -38,6 +38,9 @@ export class Steps {
 
   get count() { return this.list.filter((x) => x.state === 'ready').length; }
 
+  /** Undo waits while a step is placing, so a late answer from the phone can't land on a reused number. */
+  get canUndo() { return this.list.length > 0 && !this.list.some((x) => x.state === 'placing'); }
+
   label(n) {
     const s = this.list.find((x) => x.n === n);
     if (!s) return '';

@@ -27,6 +27,13 @@ function y4m(kind, seconds) {
 let failed = 0;
 const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!ok) failed++; return ok; };
 const waitFor = async (page, fn, ms, arg) => { try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 100 }); return true; } catch { return false; } };
+// waitForFunction does not await an async predicate (a Promise counts as true), so async checks poll here.
+const waitForAsync = async (page, fn, ms, arg) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+    try { if (await page.evaluate(fn, arg)) return true; } catch { /* page navigating */ }
+  }
+  return false;
+};
 
 const server = serve(4420);
 const peerServer = PeerServer({ port: 9000, path: '/ph' });
@@ -159,7 +166,11 @@ try {
   check((await phone.textContent('#saved-title')) === 'Saved: Switch the TV to Roku', 'saved screen names the guide');
   await phone.screenshot({ path: `${shots}/phone-saved.png` });
 
-  // ---------- auto-save when the helper just leaves ----------
+  // ---------- second call: helper has no mic, saves twice, the phone reloads, then the helper just leaves ----------
+  await helper.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { if (c && c.audio && !c.video) throw new DOMException('denied', 'NotAllowedError'); return real(c); };
+  });
   await helper.goto(BASE + 'help.html?peer=local');
   await helper.click('#start');
   await waitFor(helper, () => window.__ph && window.__ph.link, 10000);
@@ -167,18 +178,51 @@ try {
   await phone.goto(link2);
   await phone.waitForFunction((id) => window.__ph && window.__ph.link && location.hash.includes(id), link2.split('id=')[1].split('&')[0], { timeout: 5000 }).catch(() => {});
   await phone.click('#start');
-  if (!check(await waitFor(helper, () => document.getElementById('video').videoWidth > 0, 15000), 'second call connects')) {
+  if (!check(await waitFor(helper, () => document.getElementById('video').videoWidth > 0, 15000), 'second call connects (helper has no mic)')) {
     console.log('     phone state:', JSON.stringify(await phone.evaluate(() => ({ url: location.href, who: document.getElementById('who').textContent,
       screens: ['intro', 'live', 'saved', 'ended', 'denied'].filter((s) => !document.getElementById(s).hidden), linkId: window.__ph.link && window.__ph.link.id }))));
     console.log('     helper state:', JSON.stringify(await helper.evaluate(() => ({ status: document.getElementById('status').textContent, wait: document.getElementById('wait-msg').textContent }))));
   }
+  check(/mic off/.test(await helper.textContent('#status')), 'helper status says mic off');
   await waitFor(phone, () => window.__ph.workerReady && window.__ph.pump, 30000);
   await helper.waitForTimeout(800);
   await helperClickAtTruth(helper, shake.truth);
   check(await waitFor(helper, () => window.__ph.steps.active === 1, 5000), 'second call: step 1 locks on');
+  check(await waitForAsync(phone, async () => { const e = (await import('/src/log.js')).entries(); const since = e.map((x) => x.type).lastIndexOf('call-ended');
+    return e.slice(since + 1).some((x) => x.type === 'link' && x.state === 'connected'); }, 3000),
+    'phone watches the connection even with no voice coming back');
+
+  // Save, add a step, save again: one guide, now with both steps.
+  const guidesNamed = (t) => phone.evaluate(async (t) => (await import('/src/store/guides.js')).listGuides().then((g) => g.filter((x) => x.title === t).map((x) => x.steps)), t);
+  await helper.click('#save');
+  await helper.fill('#title', 'Check the router');
+  await helper.click('#save-dialog button[value="ok"]');
+  await waitFor(helper, () => document.getElementById('saved-note').textContent === 'Saved on their phone: Check the router', 5000);
+  await helperClickAtTruth(helper, shake.truth);
+  check(await waitFor(helper, () => window.__ph.steps.active === 2, 5000), 'step 2 after saving');
+  await helper.click('#save');
+  check((await helper.inputValue('#title')) === 'Check the router', 'save dialog keeps the name');
+  await helper.click('#save-dialog button[value="ok"]');
+  await waitForAsync(phone, async () => (await (await import('/src/store/guides.js')).listGuides()).some((g) => g.title === 'Check the router' && g.steps === 2), 5000);
+  const routers = await guidesNamed('Check the router');
+  check(routers.length === 1 && routers[0] === 2, `saving again updates the same guide (${JSON.stringify(routers)})`);
+
+  // The relative's phone reloads the page mid-call: the helper waits for them.
+  await phone.reload();
+  await phone.waitForSelector('#start');
+  check(await waitFor(helper, () => !document.getElementById('call').hidden && /Waiting for them to come back/.test(document.getElementById('status').textContent), 5000),
+    'helper waits when the phone drops');
+  await phone.click('#start');
+  check(await waitFor(helper, () => window.__ph.steps.list.length === 0 && /They are back/.test(document.getElementById('toast').textContent), 15000), 'phone rejoins and the helper keeps the call');
+  await waitFor(phone, () => window.__ph.workerReady && window.__ph.pump, 30000);
+  await helper.waitForTimeout(800);
+  await helperClickAtTruth(helper, shake.truth);
+  check(await waitFor(helper, () => window.__ph.steps.active === 1, 5000), 'after rejoining: step 1 locks on');
+
+  // The laptop tab closes with no goodbye message and no Save.
   const closedAt = Date.now();
-  if (process.env.NO_GOODBYE) await helper.evaluate(() => { window.__ph.session.send = () => false; });
-  await helper.close(); // closing the laptop tab, no Save
+  await helper.evaluate(() => { window.__ph.session.send = () => false; });
+  await helper.close();
   const autoSaved = check(await waitFor(phone, () => !document.getElementById('saved').hidden, 20000), 'auto-saves on disconnect');
   console.log(`     phone noticed after ${((Date.now() - closedAt) / 1000).toFixed(1)} s`);
   if (!autoSaved || process.env.DEBUG) {
