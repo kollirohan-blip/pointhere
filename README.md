@@ -13,6 +13,8 @@ Built for the Silicon Valley Buildathon (Dec 2026).
 
 ## Try it
 
+**Live:** https://kollirohan-blip.github.io/pointhere/help.html. Open it on a laptop, then open the link it gives you on a phone.
+
 - Helper (laptop, Chrome): `help.html`
 - Relative (phone, Safari or Chrome): opens the link the helper sends (`join.html#…`)
 - Saved guides: `index.html`
@@ -25,6 +27,7 @@ node tools/vendor.mjs     # copies the browser libraries into vendor/ (already c
 node tools/serve.mjs      # http://127.0.0.1:4420/help.html
 npm test                  # unit and vision tests (Node)
 npm run e2e               # the whole flow in headless Chrome with a fake camera
+node tools/live-check.mjs # a real call on the published site, through the public matchmaking server
 ```
 
 Phones need HTTPS for the camera, so phone testing uses the GitHub Pages copy.
