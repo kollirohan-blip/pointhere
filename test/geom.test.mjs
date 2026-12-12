@@ -58,3 +58,11 @@ test('arrow comes from the side with the most room', () => {
   const b = arrowPose({ x: 200, y: 40 }, 390, 844);
   assert.ok(b.tail.y > 40 && b.tail.x === 200, `tail ${JSON.stringify(b.tail)}`);
 });
+
+test('processing size keeps the long side at 480', async () => {
+  // pump.js touches document only inside the class, so the helper is importable in Node
+  const { processSize } = await import('../src/vision/pump.js');
+  assert.deepEqual(processSize(1280, 720), { w: 480, h: 270 });
+  assert.deepEqual(processSize(720, 1280), { w: 270, h: 480 });
+  assert.deepEqual(processSize(640, 480), { w: 480, h: 360 });
+});
