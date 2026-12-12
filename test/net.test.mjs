@@ -47,3 +47,11 @@ test('bad messages are rejected', () => {
   assert.equal(P.isValid(null), false);
   assert.equal(P.isValid({ type: 'save', title: 'x'.repeat(200) }), false);
 });
+
+test('pin carries the tap offset inside the patch', () => {
+  const m = P.pin(1, 0.01, 0.5, { ...patch, ox: 4, oy: 20 });
+  assert.equal(m.patch.ox, 4); assert.equal(m.patch.oy, 20);
+  assert.ok(P.isValid(m));
+  assert.equal(P.isValid({ ...m, patch: { ...m.patch, ox: 41 } }), false, 'offset must be inside the patch');
+  assert.equal(P.pin(1, 0.5, 0.5, patch).patch.ox, 20, 'defaults to the center');
+});

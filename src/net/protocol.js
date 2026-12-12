@@ -5,7 +5,10 @@
 const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 export const patchBytes = (p) => Uint8Array.from(atob(p.b64), (c) => c.charCodeAt(0));
 
-export const pin = (step, x, y, patch) => ({ type: 'pin', step, x, y, patch: { w: patch.w, h: patch.h, b64: toB64(patch.data) } });
+export const pin = (step, x, y, patch) => ({
+  type: 'pin', step, x, y,
+  patch: { w: patch.w, h: patch.h, ox: patch.ox ?? patch.w / 2, oy: patch.oy ?? patch.h / 2, b64: toB64(patch.data) },
+});
 export const undo = (step) => ({ type: 'undo', step });
 export const activate = (step) => ({ type: 'activate', step });
 export const save = (title) => ({ type: 'save', title });
@@ -21,6 +24,7 @@ const isText = (t, max) => typeof t === 'string' && t.length <= max;
 
 function isPatch(p) {
   if (!p || !Number.isInteger(p.w) || !Number.isInteger(p.h) || p.w < 8 || p.h < 8 || p.w > 128 || p.h > 128 || typeof p.b64 !== 'string') return false;
+  if (!(p.ox >= 0 && p.ox <= p.w && p.oy >= 0 && p.oy <= p.h)) return false;
   try { return patchBytes(p).length === p.w * p.h; } catch { return false; }
 }
 
