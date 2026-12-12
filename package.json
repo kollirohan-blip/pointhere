@@ -1,0 +1,15 @@
+{
+  "name": "pointhere",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/run-all.mjs",
+    "e2e": "node tools/e2e.mjs shots"
+  },
+  "devDependencies": {
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "peer": "^1.0.2",
+    "peerjs": "^1.5.5",
+    "qrcode-generator": "^2.0.4"
+  }
+}
