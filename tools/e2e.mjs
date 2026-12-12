@@ -219,17 +219,30 @@ try {
   await helperClickAtTruth(helper, shake.truth);
   check(await waitFor(helper, () => window.__ph.steps.active === 1, 5000), 'after rejoining: step 1 locks on');
 
+  // They tap the invite link again: a second tab joins while the first is still connected.
+  const phone2 = await ctx.newPage();
+  watch(phone2, 'phone2');
+  await phone2.goto(link2);
+  await phone2.click('#start');
+  check(await waitFor(helper, () => window.__ph.steps.list.length === 0 && /They are back/.test(document.getElementById('toast').textContent), 15000),
+    'a second tab of the link takes over the call and the helper starts its steps over');
+  check(await waitFor(phone, () => !document.getElementById('saved').hidden, 10000), 'the first tab saves its step and stops');
+  await waitFor(phone2, () => window.__ph.workerReady && window.__ph.pump, 30000);
+  await helper.waitForTimeout(800);
+  await helperClickAtTruth(helper, shake.truth);
+  check(await waitFor(phone2, () => window.__ph.steps.count === 1 && window.__ph.steps.active === 1, 5000), 'second tab: step 1 locks on');
+
   // The laptop tab closes with no goodbye message and no Save.
   const closedAt = Date.now();
   await helper.evaluate(() => { window.__ph.session.send = () => false; });
   await helper.close();
-  const autoSaved = check(await waitFor(phone, () => !document.getElementById('saved').hidden, 20000), 'auto-saves on disconnect');
+  const autoSaved = check(await waitFor(phone2, () => !document.getElementById('saved').hidden, 20000), 'auto-saves on disconnect');
   console.log(`     phone noticed after ${((Date.now() - closedAt) / 1000).toFixed(1)} s`);
   if (!autoSaved || process.env.DEBUG) {
-    const ev = await phone.evaluate(async () => (await import('/src/log.js')).entries().filter((e) => /link|call-ended|closed|error/.test(e.type)).map((e) => `${e.type}:${e.state || e.why || e.message || ''}`));
+    const ev = await phone2.evaluate(async () => (await import('/src/log.js')).entries().filter((e) => /link|call-ended|closed|error/.test(e.type)).map((e) => `${e.type}:${e.state || e.why || e.message || ''}`));
     console.log('     phone log:', ev.slice(-8).join(' | '));
   }
-  const titles = await phone.evaluate(async () => (await import('/src/store/guides.js')).listGuides().then((g) => g.map((x) => x.title)));
+  const titles = await phone2.evaluate(async () => (await import('/src/store/guides.js')).listGuides().then((g) => g.map((x) => x.title)));
   check(titles.some((t) => /^Help from Rohan, [A-Z][a-z]{2} \d{1,2}$/.test(t)), `auto-saved title "Help from Rohan, <date>" (${titles.join(' | ')})`);
 
   // ---------- camera refused ----------

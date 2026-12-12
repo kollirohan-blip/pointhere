@@ -16,7 +16,7 @@ const show = (id) => { for (const s of ['setup', 'invite', 'call', 'ended']) $(s
 
 const REJOIN_MS = 60000; // long enough to read the intro again and tap Start
 const state = {
-  session: null, name: '', mic: null, steps: new Steps(), track: null, connectedAt: 0,
+  session: null, name: '', mic: null, steps: new Steps(), track: null, connectedAt: 0, links: 0,
   recordingUntil: 0, savedTitle: '', timer: 0, toastTimer: 0, device: '',
 };
 window.__ph = state; // read by the e2e test
@@ -66,8 +66,9 @@ async function start() {
   });
   s.on('connected', () => {
     $('wait-msg').textContent = 'They opened it. Waiting for their camera…';
-    if (state.dropTimer) {
-      // Their phone reloaded the page and joined again: it starts with no steps.
+    // Each phone page opens one link. A second one means they came back (a reload, or the
+    // invite opened again), maybe before the old link was noticed closing: start the steps over.
+    if (++state.links > 1) {
       clearTimeout(state.dropTimer); state.dropTimer = 0;
       state.steps = new Steps(); state.track = null; renderSteps(); updateStatus();
       toast(state.savedTitle ? 'They are back. Place the next steps again.' : 'They are back. Their phone restarted, so place the steps again.', 6000);
@@ -109,6 +110,7 @@ $('copy').addEventListener('click', async () => {
 });
 
 function onCall(remote) {
+  if (state.dropTimer) { clearTimeout(state.dropTimer); state.dropTimer = 0; updateStatus(); } // their video is back
   const v = $('video');
   v.srcObject = remote;
   v.muted = false; // their voice

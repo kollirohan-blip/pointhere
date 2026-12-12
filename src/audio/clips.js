@@ -41,15 +41,16 @@ export class ClipRecorder {
     this.cur = cur;
   }
 
-  /** Stops the running clip. Resolves to its Blob, or null. */
+  /** Stops the running clip and waits for every clip still finishing. Resolves to the running clip's Blob, or null. */
   stop() {
     const cur = this.cur;
-    if (!cur) return Promise.resolve(null);
+    const others = [...this.stopping].map((c) => c.done);
+    if (!cur) return Promise.all(others).then(() => null);
     this.cur = null;
     clearTimeout(cur.timer);
     this.stopping.add(cur);
     if (cur.rec.state !== 'inactive') cur.rec.stop();
-    return cur.done;
+    return Promise.all([cur.done, ...others]).then(([blob]) => blob);
   }
 
   clip(step) { return this.clips.get(step) || null; }

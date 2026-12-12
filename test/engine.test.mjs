@@ -80,3 +80,16 @@ test('maps after rotation: turning the phone mid-call keeps the arrow', () => {
   assert.deepEqual(out.filter((m) => m.type === 'error').map((m) => m.message), [], 'no errors');
   assert.ok(near >= 25, `${near}/30 frames near the button after turning`);
 });
+
+test('after turning away from the device, the phone says it is lost', () => {
+  const { feed, pinAt } = rig();
+  const H0 = poseH({});
+  pinAt(H0, truth(H0, b0));
+  for (let i = 1; i <= 10; i++) feed(H0, i * 33);
+  // Portrait frames with the remote far off to the side (out of view).
+  const away = poseH({ cx: 900, cy: 240, rot: -90 });
+  const states = [];
+  for (let i = 11; i <= 50; i++) states.push(feed(away, i * 33, { w: 270, h: 480 }).find((m) => m.type === 'track').state);
+  assert.ok(!states.includes('locked'), 'no arrow with nothing there');
+  assert.equal(states.at(-1), 'lost', `ends lost, got ${[...new Set(states)].join(',')}`);
+});

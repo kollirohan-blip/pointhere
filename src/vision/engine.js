@@ -12,6 +12,7 @@ export function createEngine(cv, post) {
 
   const LOCATE_RADIUS = 40;
   const PIN_TIMEOUT_MS = 1000;
+  const LOST_AFTER_MS = 500;       // matches StepTracker's lostAfterMs
   const REACQUIRE_AFTER_MS = 1500; // replay: fall back to recognition after this long lost
 
   function grayFrom(w, h, bytes) {
@@ -83,13 +84,16 @@ export function createEngine(cv, post) {
     if (t.recog) {
       const m = t.recog.match(f.pre);
       if (m.ok) {
+        t.lostSince = null;
         const tracker = new StepTracker(cv);
         if (tracker.start(f.pre, m.point, f.t)) { t.tracker = tracker; t.lostSince = null; t.w = f.w; t.h = f.h; }
         else tracker.dispose();
         return { state: 'locked', x: m.point.x, y: m.point.y };
       }
     }
-    return { state: 'searching' };
+    // Not found: say so after the same half second the tracker waits, so the phone can ask to point again.
+    t.lostSince ??= f.t;
+    return { state: f.t - t.lostSince >= LOST_AFTER_MS ? 'lost' : 'searching' };
   }
 
   function onFrame(msg) {

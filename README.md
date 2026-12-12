@@ -58,7 +58,22 @@ Phones need HTTPS for the camera, so phone testing uses the GitHub Pages copy.
 
 The tracker is measured against synthetic remotes drawn with OpenCV and moved along known paths (shake, 3D tilt, moving closer, leaving the frame), so every frame has an exact right answer.
 
-RESULTS_PLACEHOLDER
+Results on Dec 11, 2026 (Windows laptop, Node and headless Chrome):
+
+| What | Result |
+|---|---|
+| Tracking while the phone shakes, tilts in 3D, or moves closer | 119/119 frames within one button width, 0 wild, for each motion |
+| The same, over a cluttered room behind the remote | tilt 119/119; moving closer 116/119 (3 frames hidden, none wrong) |
+| Remote leaves the frame | no arrow while it's gone, "point at the device again" after 0.5 s, locked again within 1 s of coming back |
+| Replay later: finds the same remote | 9 of 10 new views, plain or cluttered room (the miss has the button at the very edge of the frame) |
+| Replay pointed at a *different* remote | 0 of 10 accepted, with a plain or a cluttered room behind it |
+| Tap on blank plastic | refused after 1 s; no arrow is guessed |
+| Phone turned to portrait mid-call | arrow back on the button within about 1 s |
+| Whole call in headless Chrome with a fake camera, laptop page and phone page talking for real | 89–114 frames per run, all within one button; replay and offline replay 76–88 frames, all within one button |
+
+Before the fixes, a [blind review by Gemini](#credits) found 8 real bugs (phone rotation crashing the tracker, a guide saved twice, a phone reload ending the call, and others). Each fix has a test that failed first or a browser-test check.
+
+Not measured yet: real iPhone speed, real remotes and real rooms. User testing with real people starts Dec 12.
 
 ## Credits
 

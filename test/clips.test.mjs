@@ -33,3 +33,11 @@ test('a clip dropped while it is still stopping does not come back', async () =>
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(c.clip(1), null);
 });
+
+test('saving waits for a clip that is still finishing', async () => {
+  const c = new ClipRecorder(remote);
+  c.start(1);
+  c.stop(); // e.g. the helper showed step 1 again
+  await c.stop(); // what a save does: must wait for step 1's recorder
+  assert.ok(c.clip(1), 'step 1 keeps its clip');
+});
