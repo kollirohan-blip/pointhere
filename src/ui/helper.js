@@ -1,4 +1,5 @@
 // Helper page (laptop): start a session, watch the relative's camera, tap to place arrows.
+import '../sw-register.js';
 import { hostSession } from '../net/session.js';
 import { makeJoinLink, newSessionId } from '../net/link.js';
 import { peerOpts, resolveRelay } from '../net/config.js';

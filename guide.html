@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12161c">
+  <title>PointHere guide</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script type="module" src="src/ui/replay.js"></script>
+</head>
+<body class="phone">
+  <section id="intro" class="screen">
+    <h1 id="g-title">Loading…</h1>
+    <p id="g-sub"></p>
+    <p>Tap Start, then point your phone at the device.</p>
+    <button class="btn big" id="start" disabled>Start</button>
+    <a class="btn big quiet" href="index.html">Back</a>
+  </section>
+
+  <section id="missing" class="screen" hidden>
+    <h1>This guide isn't on this phone.</h1>
+    <a class="btn big" href="index.html">Open my saved guides</a>
+  </section>
+
+  <section id="denied" class="screen" hidden>
+    <h1>PointHere can't use the camera.</h1>
+    <p id="denied-msg">PointHere can't use the camera. Open Settings → Safari → Camera, choose Allow, then come back and tap Try again.</p>
+    <button class="btn big" id="retry">Try again</button>
+  </section>
+
+  <section id="live" class="live" hidden>
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="bar top">
+      <span class="grow" id="step-title">Step 1</span>
+      <a class="btn quiet" href="index.html" style="color:#fff;border-color:#666">Close</a>
+    </div>
+    <div class="notice" id="notice" style="top:96px">Point your phone at the device</div>
+    <div class="bar bottom" style="flex-direction:column;align-items:stretch;gap:10px">
+      <button class="btn big" id="next">Done, next step</button>
+      <div style="display:flex;gap:10px">
+        <button class="btn quiet" id="again" style="flex:1;color:#fff;border-color:#666">Hear it again</button>
+        <button class="btn quiet" id="photo" style="flex:1;color:#fff;border-color:#666">Show me the photo</button>
+      </div>
+    </div>
+    <div class="photo-view" id="photo-view" hidden>
+      <canvas id="photo-canvas"></canvas>
+      <button class="btn big" id="back" style="position:absolute;left:16px;right:16px;bottom:max(16px, env(safe-area-inset-bottom));width:auto">Back to the camera</button>
+    </div>
+  </section>
+
+  <section id="done" class="screen" hidden>
+    <h1>All done.</h1>
+    <p id="done-sub"></p>
+    <a class="btn big" href="index.html">Home</a>
+  </section>
+  <audio id="voice" playsinline></audio>
+</body>
+</html>

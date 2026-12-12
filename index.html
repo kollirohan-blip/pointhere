@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12161c">
+  <title>PointHere</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script type="module" src="src/ui/home.js"></script>
+</head>
+<body class="phone">
+  <main class="home">
+    <h1>PointHere</h1>
+    <p class="muted" id="lead" style="font-size:20px;margin:0">Your saved guides. Tap one, then point your phone at the device.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="card" id="empty" hidden style="margin-top:20px">
+      <p style="margin:0;font-size:20px">No saved guides yet. When someone helps you with PointHere, the steps are saved here so you can do it again on your own.</p>
+    </div>
+    <div style="margin-top:36px;display:grid;gap:10px">
+      <p class="muted" style="margin:0;font-size:18px">Helping someone else? Do it from a computer:</p>
+      <a class="btn quiet" href="help.html" style="min-height:56px">Help someone</a>
+    </div>
+  </main>
+</body>
+</html>

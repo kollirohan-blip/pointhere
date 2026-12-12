@@ -1,4 +1,5 @@
 // Relative page (phone): join from the link, show the camera, keep the helper's arrows on real buttons.
+import '../sw-register.js';
 import { parseJoinLink } from '../net/link.js';
 import { joinSession } from '../net/session.js';
 import { peerOpts } from '../net/config.js';

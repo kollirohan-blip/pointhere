@@ -142,6 +142,9 @@ try {
   await helper.click('#undo');
   check(await waitFor(phone, () => window.__ph.steps.count === 1 && window.__ph.steps.active === 1, 3000), 'undo removes step 2 on the phone and step 1 shows again');
 
+  const pins = await phone.evaluate(async () => (await import('/src/log.js')).entries().filter((e) => /arrow-(locked|failed)/.test(e.type)).map((e) => `${e.type.slice(6)}${e.score ? ' ' + e.score.toFixed(2) : ''}`));
+  console.log('     pins:', pins.join(', '));
+
   // Save.
   await helper.click('#save');
   await helper.fill('#title', 'Switch the TV to Roku');
@@ -162,14 +165,26 @@ try {
   await waitFor(helper, () => window.__ph && window.__ph.link, 10000);
   const link2 = await helper.evaluate(() => window.__ph.link);
   await phone.goto(link2);
+  await phone.waitForFunction((id) => window.__ph && window.__ph.link && location.hash.includes(id), link2.split('id=')[1].split('&')[0], { timeout: 5000 }).catch(() => {});
   await phone.click('#start');
-  await waitFor(helper, () => document.getElementById('video').videoWidth > 0, 15000);
+  if (!check(await waitFor(helper, () => document.getElementById('video').videoWidth > 0, 15000), 'second call connects')) {
+    console.log('     phone state:', JSON.stringify(await phone.evaluate(() => ({ url: location.href, who: document.getElementById('who').textContent,
+      screens: ['intro', 'live', 'saved', 'ended', 'denied'].filter((s) => !document.getElementById(s).hidden), linkId: window.__ph.link && window.__ph.link.id }))));
+    console.log('     helper state:', JSON.stringify(await helper.evaluate(() => ({ status: document.getElementById('status').textContent, wait: document.getElementById('wait-msg').textContent }))));
+  }
   await waitFor(phone, () => window.__ph.workerReady && window.__ph.pump, 30000);
   await helper.waitForTimeout(800);
   await helperClickAtTruth(helper, shake.truth);
-  await waitFor(helper, () => window.__ph.steps.active === 1, 5000);
+  check(await waitFor(helper, () => window.__ph.steps.active === 1, 5000), 'second call: step 1 locks on');
+  const closedAt = Date.now();
+  if (process.env.NO_GOODBYE) await helper.evaluate(() => { window.__ph.session.send = () => false; });
   await helper.close(); // closing the laptop tab, no Save
-  check(await waitFor(phone, () => !document.getElementById('saved').hidden, 15000), 'auto-saves on disconnect');
+  const autoSaved = check(await waitFor(phone, () => !document.getElementById('saved').hidden, 20000), 'auto-saves on disconnect');
+  console.log(`     phone noticed after ${((Date.now() - closedAt) / 1000).toFixed(1)} s`);
+  if (!autoSaved || process.env.DEBUG) {
+    const ev = await phone.evaluate(async () => (await import('/src/log.js')).entries().filter((e) => /link|call-ended|closed|error/.test(e.type)).map((e) => `${e.type}:${e.state || e.why || e.message || ''}`));
+    console.log('     phone log:', ev.slice(-8).join(' | '));
+  }
   const titles = await phone.evaluate(async () => (await import('/src/store/guides.js')).listGuides().then((g) => g.map((x) => x.title)));
   check(titles.some((t) => /^Help from Rohan, [A-Z][a-z]{2} \d{1,2}$/.test(t)), `auto-saved title "Help from Rohan, <date>" (${titles.join(' | ')})`);
 
@@ -185,7 +200,71 @@ try {
   'denied camera shows help');
   await denied.screenshot({ path: `${shots}/phone-denied.png` });
   await denied.close();
+  await ctx.close();
 
+  // ---------- replay, no call: same phone (profile), the camera now tilts the remote ----------
+  const tilt = y4m('tilt', 6);
+  ctx = await launch(tilt.file);
+  const home = ctx.pages()[0] || await ctx.newPage();
+  watch(home, 'replay');
+  await home.setViewportSize({ width: 390, height: 844 });
+  await home.goto(BASE + 'index.html');
+  check(await waitFor(home, () => document.querySelectorAll('.tile').length >= 2, 5000), 'home lists the saved guides');
+  await home.screenshot({ path: `${shots}/phone-home.png` });
+  await home.click('.tile:has-text("Switch the TV to Roku")');
+  await home.waitForURL(/guide\.html#id=/);
+  check(await waitFor(home, () => !document.getElementById('start').disabled, 5000), 'guide opens');
+  const guideUrl = home.url();
+
+  async function replayOnce(label) {
+    await home.click('#start');
+    await waitFor(home, () => window.__ph.pump, 30000);
+    await home.evaluate(`(() => { const decode = ${DECODE}; window.__e2e = [];
+      __ph.pump.onResult((m) => { const img = __ph.pump.frame(m.id); if (img) __e2e.push({ ok: m.ok, x: m.x, y: m.y, idx: decode(img) }); }); })()`);
+    const found = await waitFor(home, () => window.__ph.recognized.size >= 1, 20000);
+    check(found, `${label}: recognizes the remote`);
+    await home.waitForTimeout(3000);
+    const rows = await home.evaluate(() => __e2e);
+    const first = rows.findIndex((r) => r.ok);
+    const after = first < 0 ? [] : rows.slice(first);
+    const D = (2 * tilt.truth.button.r * 0.62) / 480;
+    let ok = 0, good = 0, wild = 0;
+    for (const r of after) {
+      if (!r.ok) continue;
+      ok++;
+      const t = tilt.truth.truth[r.idx % tilt.truth.truth.length];
+      const e = Math.hypot(r.x - t.x, (r.y - t.y) * (270 / 480));
+      if (e <= D) good++; if (e > 2 * D) wild++;
+    }
+    console.log(`     ${label}: found after ${first} frames; then ${ok}/${after.length} locked, ${good} within one button, ${wild} over two`);
+    check(ok > 0 && good / ok >= 0.9 && wild / ok <= 0.01, `${label}: arrow is on the right button`);
+    return found;
+  }
+
+  if (await replayOnce('replay')) {
+    await home.screenshot({ path: `${shots}/phone-replay.png` });
+    await home.click('#photo');
+    check(await waitFor(home, () => !document.getElementById('photo-view').hidden, 3000), 'Show me the photo works');
+    await home.screenshot({ path: `${shots}/phone-photo.png` });
+    await home.click('#back');
+    await home.click('#next');
+    check(await waitFor(home, () => !document.getElementById('done').hidden, 3000), 'last step shows All done');
+  }
+
+  // ---------- offline replay ----------
+  check(await waitFor(home, () => navigator.serviceWorker && navigator.serviceWorker.controller, 10000), 'offline cache is active');
+  await ctx.setOffline(true);
+  await home.goto(guideUrl);
+  await home.reload();
+  check(await waitFor(home, () => !document.getElementById('start').disabled, 8000), 'offline: guide opens with no internet');
+  await replayOnce('offline replay');
+  await ctx.setOffline(false);
+
+  // ---------- screenshots at both sizes ----------
+  const big = await ctx.newPage();
+  await big.goto(BASE + 'help.html');
+  await big.screenshot({ path: `${shots}/helper-setup.png` });
+  await big.close();
   await ctx.close();
 } catch (e) {
   console.log('FAIL e2e crashed:', e.stack || e);
